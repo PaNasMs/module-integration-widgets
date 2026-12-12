@@ -9,6 +9,7 @@ import "@fixture/home";
 
 const calls: { method: string; path: string }[] = [];
 const writes: { method: string; path: string }[] = [];
+let deleted = false;
 const connection = {
   id: "synthetic-connection",
   type: "proxmox",
@@ -17,7 +18,7 @@ const connection = {
   username: "fixture-operator",
   skipTLSVerify: false,
 };
-window.integrationWidgetFixture = { calls, writes };
+window.integrationWidgetFixture = { calls, writes, fail: false };
 window.fetch = async (input, init) => {
   const raw =
     typeof input === "string"
@@ -35,7 +36,12 @@ window.fetch = async (input, init) => {
       "/api/v1/module-api/integration-widgets/connections" &&
     method === "GET"
   )
-    return Response.json([connection]);
+    return Response.json(deleted ? [] : [connection]);
+  if (method === "DELETE" && url.pathname.endsWith("/connections/" + connection.id)) {
+    writes.push({ method, path: url.pathname });
+    deleted = true;
+    return Response.json({});
+  }
   if (
     url.pathname ===
       "/api/v1/module-api/integration-widgets/connections/test" &&
@@ -48,13 +54,16 @@ window.fetch = async (input, init) => {
     method === "POST"
   ) {
     writes.push({ method, path: url.pathname });
+    if (window.integrationWidgetFixture.fail)
+      return Response.json({ error: "Rejected" }, { status: 409 });
+    connection.name = JSON.parse(String(init?.body)).name;
     return Response.json(connection);
   }
   writes.push({ method, path: url.pathname });
   return Response.json({ error: "Unexpected synthetic fixture request" }, { status: 404 });
 };
 
-await initializeLanguage("en");
+await initializeLanguage(new URLSearchParams(location.search).get("lang") ?? "en");
 document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") ?? "light";
 document.documentElement.dataset.surface = new URLSearchParams(location.search).get("surface") ?? "solid";
 const style = document.createElement("link");
@@ -83,6 +92,7 @@ createRoot(document.getElementById("root")!).render(
 declare global {
   interface Window {
     integrationWidgetFixture: {
+      fail: boolean;
       calls: { method: string; path: string }[];
       writes: { method: string; path: string }[];
     };
