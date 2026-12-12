@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -472,12 +472,19 @@ function Settings() {
   const [form, setForm] = useState<Form | null>(null);
   const [original, setOriginal] = useState<Form | null>(null);
   const [tested, setTested] = useState("");
+  const header = useRef<HTMLDivElement>(null);
   const [removing, setRemoving] = useState<Connection | null>(null);
   const save = useMutation({
     mutationFn: (value: Form) =>
       request<Connection>(endpoint + "connections", "POST", value),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      queryClient.setQueryData<Connection[]>(["integration-widgets", "connections"], (list) =>
+        list && [...list.filter((item) => item.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)),
+      );
       setForm(null);
+      window.dispatchEvent(new CustomEvent("panasms:toast", {
+        detail: tr("connectionSaved", { name: saved.name }),
+      }));
       void queryClient.invalidateQueries({ queryKey: ["integration-widgets"] });
     },
   });
@@ -496,7 +503,7 @@ function Settings() {
   });
   return (
     <section className="surface integration-settings">
-      <div className="integration-settings-head">
+      <div ref={header} className="integration-settings-head">
         <div>
           <h2>{tr("connections")}</h2>
           <p className="muted">{tr("description")}</p>
@@ -505,6 +512,7 @@ function Settings() {
           className="primary"
           onClick={() => {
             const next = empty();
+            save.reset();
             setForm(next);
             setOriginal(next);
             testConnection.reset();
@@ -532,6 +540,7 @@ function Settings() {
             <Button
               onClick={() => {
                 const next = { ...connection, secret: "" };
+                save.reset();
                 setForm(next);
                 setOriginal(next);
                 testConnection.reset();
@@ -539,7 +548,7 @@ function Settings() {
             >
               {tr("editConnection")}
             </Button>
-            <Button onClick={() => setRemoving(connection)}>
+            <Button onClick={() => { remove.reset(); setRemoving(connection); }}>
               {tr("delete")}
             </Button>
           </div>
@@ -715,10 +724,18 @@ function Settings() {
           <DialogContent
             className="settings-dialog"
             intent="confirm"
+            variant="compact"
+            dirty={false}
+            onCloseAutoFocus={(event) => {
+              if (remove.isSuccess) {
+                event.preventDefault();
+                header.current?.querySelector("button")?.focus();
+              }
+            }}
             busy={remove.isPending}
             header={
               <>
-                <Dialog.Title>{tr("delete")}</Dialog.Title>
+                <Dialog.Title>{tr("deleteConnection", { name: removing?.name })}</Dialog.Title>
                 <Dialog.Description>{tr("deleteConfirm")}</Dialog.Description>
               </>
             }
@@ -726,20 +743,22 @@ function Settings() {
               <div className="actions">
                 <Button
                   disabled={remove.isPending}
+                  data-dialog-cancel
                   onClick={() => setRemoving(null)}
                 >
                   {tr("cancel")}
                 </Button>
                 <Button
                   disabled={remove.isPending}
+                  className="danger"
                   onClick={() => removing && remove.mutate(removing.id)}
                 >
-                  {tr("delete")}
+                  {tr("deleteConnection", { name: removing?.name })}
                 </Button>
               </div>
             }
           >
-            {removing?.name}
+            <strong>{removing?.name}</strong>
             {remove.error && <Notice error>{tr("errorDeleting")}</Notice>}
           </DialogContent>
         </Dialog.Portal>

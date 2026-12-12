@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -93,6 +94,47 @@ try {
 
     assert.deepEqual(await page.evaluate(() => window.integrationWidgetFixture.writes), []);
     await page.close();
+  }
+  for (const lang of ["en", "ru", "uk"]) {
+    const t = JSON.parse(await readFile(resolve(root, "frontend/locales/" + lang + ".json"), "utf8"));
+    for (const theme of ["light", "dark"]) for (const surface of ["solid", "glass"]) {
+      const page = await browser.newPage({ viewport: { width: theme === "light" ? 1440 : 320, height: 900 } });
+      await page.goto("http://127.0.0.1:15187/tests/dialog-drafts.html?" + new URLSearchParams({ lang, theme, surface }));
+      page.setDefaultTimeout(5000);
+      const toasts = [];
+      await page.exposeFunction("recordToast", (message) => toasts.push(message));
+      await page.evaluate(() => window.addEventListener("panasms:toast", (e) => window.recordToast(e.detail)));
+      const dialog = page.getByRole("dialog");
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      await button(t.delete).press("Enter");
+      const cancel = dialog.locator(".modal-footer").getByRole("button", {name:t.cancel,exact:true});
+      await expect(cancel).toBeFocused();
+      await expect(dialog.getByRole("heading")).toContainText("Fixture Proxmox");
+      await expect(dialog.locator("button.danger")).toContainText("Fixture Proxmox");
+      await cancel.press("Enter");
+      await expect(dialog).toHaveCount(0);
+      assert.deepEqual(await page.evaluate(() => window.integrationWidgetFixture.writes), []);
+      await expect(button(t.delete)).toBeFocused();
+      await button(t.editConnection).press("Enter");
+      await dialog.getByLabel(t.name,{exact:true}).fill("Renamed Proxmox");
+      await page.evaluate(() => window.integrationWidgetFixture.fail = true);
+      await button(t.save).press("Enter");
+      await expect(dialog).toContainText("Rejected");
+      assert.deepEqual(toasts, []);
+      await page.evaluate(() => window.integrationWidgetFixture.fail = false);
+      await button(t.save).press("Enter");
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator(".integration-connection strong")).toHaveText("Renamed Proxmox");
+      await expect.poll(() => toasts.length).toBe(1);
+      assert.ok(toasts[0].includes("Renamed Proxmox"));
+      await expect(button(t.editConnection)).toBeFocused();
+      await button(t.delete).press("Enter");
+      await dialog.locator("button.danger").press("Enter");
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator(".integration-connection")).toHaveCount(0);
+      await expect(button(t.addConnection)).toBeFocused();
+      await page.close();
+    }
   }
   assert.deepEqual(errors, []);
   console.log("PASS built integration-widgets bundle: pristine reconnect, secret-only dirty footer Cancel, Keep editing, clean reversion, no writes; 320px and 1440px");
