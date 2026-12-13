@@ -18,7 +18,14 @@ const connection = {
   username: "fixture-operator",
   skipTLSVerify: false,
 };
-window.integrationWidgetFixture = { calls, writes, fail: false };
+const picker = new URLSearchParams(location.search).has("picker");
+let release: () => void;
+const delay = new Promise<void>((resolve) => { release = resolve; });
+window.integrationWidgetFixture = {
+  calls, writes, fail: false, read: picker ? "fail" : "ready",
+  release: () => release(),
+  refresh: () => client.invalidateQueries({ queryKey: ["integration-widgets", "connections"] }),
+};
 window.fetch = async (input, init) => {
   const raw =
     typeof input === "string"
@@ -35,8 +42,12 @@ window.fetch = async (input, init) => {
     url.pathname ===
       "/api/v1/module-api/integration-widgets/connections" &&
     method === "GET"
-  )
-    return Response.json(deleted ? [] : [connection]);
+  ) {
+    if (picker) await delay;
+    const mode = window.integrationWidgetFixture.read;
+    if (mode === "fail") return Response.json({ error: "Offline" }, { status: 503 });
+    return Response.json(deleted || mode === "empty" ? [] : [connection]);
+  }
   if (method === "DELETE" && url.pathname.endsWith("/connections/" + connection.id)) {
     writes.push({ method, path: url.pathname });
     deleted = true;
@@ -78,6 +89,7 @@ await new Promise<void>((resolve, reject) => {
   document.head.append(script);
 });
 const definition = modules().find((module) => module.id === "integration-widgets");
+const Configure = definition?.widgets?.["integration-widgets:proxmox"]?.configure;
 const Settings = definition?.settings?.[0]?.component;
 if (!Settings) throw Error("Integration widgets settings did not register");
 const client = new QueryClient({
@@ -85,7 +97,7 @@ const client = new QueryClient({
 });
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
-    <Settings />
+    {picker && Configure ? <Configure value={{}} onChange={() => {}} /> : <Settings />}
   </QueryClientProvider>,
 );
 
@@ -93,6 +105,9 @@ declare global {
   interface Window {
     integrationWidgetFixture: {
       fail: boolean;
+      read: "fail" | "ready" | "empty";
+      release: () => void;
+      refresh: () => Promise<void>;
       calls: { method: string; path: string }[];
       writes: { method: string; path: string }[];
     };

@@ -1,3 +1,4 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -19,6 +20,20 @@ import "./integration-widgets.css";
 
 registerTranslations("integration-widgets", { en, ru, uk });
 const tr = translator("integration-widgets");
+
+function ReadStatus({ query }: { query: UseQueryResult }) {
+  if (query.isPending) return <Notice>{tr("readLoading")}</Notice>;
+  if (!query.error) return null;
+  return (
+    <Notice error>
+      {tr(query.isRefetchError ? "readStale" : "readFailed")} {query.error.message}{" "}
+      <Button type="button" disabled={query.isFetching} onClick={() => void query.refetch()}>
+        {tr("retry")}
+      </Button>
+    </Notice>
+  );
+}
+
 type Provider = "proxmox" | "synology" | "home-assistant";
 type Connection = {
   id: string;
@@ -347,6 +362,7 @@ function Configure({
       <label className="field">
         {tr("connection")}
         <select
+          disabled={!all.isSuccess || !matching.length}
           value={value.connectionId ?? ""}
           onChange={(event) => set("connectionId", event.target.value)}
         >
@@ -358,7 +374,8 @@ function Configure({
           ))}
         </select>
       </label>
-      {!matching.length && <Notice>{tr("noConnections")}</Notice>}
+      <ReadStatus query={all} />
+      {all.isSuccess && !matching.length && <Notice>{tr("noConnections")}</Notice>}
       {provider === "proxmox" && (
         <div className="integration-options">
           {(["CPU", "Memory", "Nodes", "VMs", "Containers"] as const).map(
@@ -510,6 +527,7 @@ function Settings() {
         </div>
         <Button
           className="primary"
+          disabled={!all.isSuccess}
           onClick={() => {
             const next = empty();
             save.reset();
@@ -521,8 +539,8 @@ function Settings() {
           {tr("addConnection")}
         </Button>
       </div>
-      {all.error && <Notice error>{all.error.message}</Notice>}
-      {!all.data?.length && !all.isPending && (
+      <ReadStatus query={all} />
+      {all.isSuccess && !all.data.length && (
         <Notice>{tr("noConnections")}</Notice>
       )}
       <div className="integration-connection-list">
@@ -537,7 +555,7 @@ function Settings() {
                 {tr(titles[connection.type])} · {connection.url}
               </small>
             </div>
-            <Button
+            <Button disabled={!all.isSuccess}
               onClick={() => {
                 const next = { ...connection, secret: "" };
                 save.reset();
@@ -548,7 +566,7 @@ function Settings() {
             >
               {tr("editConnection")}
             </Button>
-            <Button onClick={() => { remove.reset(); setRemoving(connection); }}>
+            <Button disabled={!all.isSuccess} onClick={() => { remove.reset(); setRemoving(connection); }}>
               {tr("delete")}
             </Button>
           </div>
@@ -583,7 +601,7 @@ function Settings() {
                 </Button>
                 <Button
                   disabled={
-                    save.isPending ||
+                    !all.isSuccess || save.isPending ||
                     testConnection.isPending ||
                     !form?.name ||
                     !form?.url ||
@@ -596,7 +614,7 @@ function Settings() {
                 <Button
                   className="primary"
                   disabled={
-                    save.isPending ||
+                    !all.isSuccess || save.isPending ||
                     testConnection.isPending ||
                     !form?.name ||
                     !form?.url ||
@@ -688,6 +706,7 @@ function Settings() {
                   {tr("tls")}
                 </label>
                 {form.skipTLSVerify && <p className="muted">{tr("tlsHelp")}</p>}
+                <ReadStatus query={all} />
                 {save.error && (
                   <Notice error>
                     {tr("errorSaving")}: {save.error.message}
@@ -749,7 +768,7 @@ function Settings() {
                   {tr("cancel")}
                 </Button>
                 <Button
-                  disabled={remove.isPending}
+                  disabled={!all.isSuccess || remove.isPending}
                   className="danger"
                   onClick={() => removing && remove.mutate(removing.id)}
                 >
@@ -759,6 +778,7 @@ function Settings() {
             }
           >
             <strong>{removing?.name}</strong>
+            <ReadStatus query={all} />
             {remove.error && <Notice error>{tr("errorDeleting")}</Notice>}
           </DialogContent>
         </Dialog.Portal>

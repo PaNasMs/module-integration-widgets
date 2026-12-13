@@ -1,4 +1,8 @@
 {
+  "readLoading": "Loading data…",
+  "readFailed": "Could not load data.",
+  "readStale": "Refresh failed. Showing the last available data.",
+  "retry": "Retry",
   "title": "Integration widgets",
   "description": "Connect services and choose what each desktop card displays.",
   "connections": "Connections",
