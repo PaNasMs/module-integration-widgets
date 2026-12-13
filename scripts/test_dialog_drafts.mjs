@@ -52,6 +52,36 @@ const browser = await chromium.launch({
 const errors = [];
 
 try {
+  for (const lang of ["en", "ru", "uk"]) {
+    const t = JSON.parse(await readFile(resolve(root, "frontend/locales/" + lang + ".json"), "utf8"));
+    const page = await browser.newPage({ viewport: { width: 320, height: 900 } });
+    await page.goto("http://127.0.0.1:15187/tests/dialog-drafts.html?picker&lang=" + lang);
+    const select = page.getByRole("combobox");
+    const empty = page.getByText(t.noConnections);
+    const retry = page.getByRole("button", { name: t.retry });
+    await expect(page.getByText(t.readLoading)).toBeVisible();
+    await expect(select).toBeDisabled();
+    await expect(empty).toHaveCount(0);
+    await page.evaluate(() => window.integrationWidgetFixture.release());
+    await expect(retry).toBeVisible();
+    await expect(empty).toHaveCount(0);
+    await page.evaluate(() => { window.integrationWidgetFixture.read = "ready"; });
+    await retry.press("Enter");
+    await expect(select).toBeEnabled();
+    await expect(select).toContainText("Fixture Proxmox");
+    const refresh = (read) => page.evaluate((mode) => {
+      const fixture = window.integrationWidgetFixture;
+      fixture.read = mode;
+      return fixture.refresh();
+    }, read);
+    await refresh("fail");
+    await expect(select).toBeDisabled();
+    await expect(select).toContainText("Fixture Proxmox");
+    await expect(empty).toHaveCount(0);
+    await refresh("empty");
+    await expect(empty).toBeVisible();
+    await page.close();
+  }
   for (const width of [320, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     page.on("pageerror", (error) => errors.push(error.message));
