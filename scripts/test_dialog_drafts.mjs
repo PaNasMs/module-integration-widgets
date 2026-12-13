@@ -106,6 +106,16 @@ try {
       await page.evaluate(() => window.addEventListener("panasms:toast", (e) => window.recordToast(e.detail)));
       const dialog = page.getByRole("dialog");
       const button = (name) => page.getByRole("button", { name, exact: true });
+      await expect(button(t.delete)).toBeVisible();
+      const labels = await page.evaluate(() => {
+        const tr = window.PaNasMsSDK.i18n.translator("integration-widgets");
+        return [1, 2, 5, 21].map(count => tr("moreVolumes", { count }));
+      });
+      expect(labels).toEqual({
+        en: ["+1 more volume", "+2 more volumes", "+5 more volumes", "+21 more volumes"],
+        ru: ["+1 том", "+2 тома", "+5 томов", "+21 том"],
+        uk: ["+1 том", "+2 томи", "+5 томів", "+21 том"],
+      }[lang]);
       await button(t.delete).press("Enter");
       const cancel = dialog.locator(".modal-footer").getByRole("button", {name:t.cancel,exact:true});
       await expect(cancel).toBeFocused();
