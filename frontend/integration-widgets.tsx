@@ -11,7 +11,7 @@ import {
 import { Button, DialogContent, Icon, Notice, bytes } from "@panasms/ui";
 import { registerModule } from "@panasms/runtime";
 import { request } from "@panasms/client";
-import { registerTranslations, translator } from "@panasms/i18n";
+import { locale, registerTranslations, translator } from "@panasms/i18n";
 import en from "./locales/en.json";
 import ru from "./locales/ru.json";
 import uk from "./locales/uk.json";
@@ -304,11 +304,11 @@ function Card({
       {data.data && (
         <time
           dateTime={data.data.observedAt}
-          title={new Date(data.data.observedAt).toLocaleString()}
+          title={new Date(data.data.observedAt).toLocaleString(locale())}
           className="integration-updated"
         >
           {tr("lastUpdated")}{" "}
-          {new Date(data.data.observedAt).toLocaleTimeString()}
+          {new Date(data.data.observedAt).toLocaleTimeString(locale())}
         </time>
       )}
     </div>
